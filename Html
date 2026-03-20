@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#000000">
+    <title>Cookie Sandbox</title>
+    
+    <style>
+        :root { --accent: #ff9800; --bg: #0b0705; --card: #1a1715; --glow: 0 0 15px var(--accent); }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: var(--bg); font-family: 'Segoe UI', sans-serif; color: white; display: flex; flex-direction: column; }
+        
+        /* FULL SCREEN GAME VIEW */
+        #game-view { flex: 1; position: relative; width: 100%; display: flex; flex-direction: column; align-items: center; background: radial-gradient(circle at 50% 30%, #2b1d16 0%, #000 100%); overflow: hidden; transition: filter 0.3s, transform 0.3s; }
+        
+        /* TABS TAKE UP THE WHOLE SCREEN */
+        .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; align-items: center; z-index: 10; overflow-y: auto; padding-top: 8vh; padding-bottom: 15vh; box-sizing: border-box; }
+        .active-screen { display: flex !important; }
+        
+        /* Menu Backgrounds */
+        #sc-store, #sc-spec, #sc-stat, #sc-misc { background: rgba(11, 7, 5, 0.98); }
+
+        /* VISUAL MODIFIERS */
+        body.tilt #game-view { transform: perspective(800px) rotateX(15deg); }
+        body.matrix #game-view { filter: brightness(0.9) sepia(1) hue-rotate(80deg) contrast(1.5); }
+        body.rainbow * { animation: rainbow 4s linear infinite !important; }
+        @keyframes rainbow { 0%{color:#f00} 33%{color:#0f0} 66%{color:#00f} 100%{color:#f00} }
+        body.invert #game-view { filter: invert(1); }
+        body.grayscale #game-view { filter: grayscale(1); }
+        body.sepia #game-view { filter: sepia(1); }
+        body.blur #game-view { filter: blur(2px); }
+        body.high-contrast #game-view { filter: contrast(2); }
+        
+        /* PHYSICS MODIFIERS */
+        body.spin #cookie { animation: spin 4s linear infinite; }
+        @keyframes spin { from{transform:rotate(0deg)} to{transform:rotate(360deg)} }
+        body.float #cookie { animation: float 3s ease-in-out infinite; }
+        @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-30px)} }
+        body.jitter #cookie { animation: jitter 0.1s infinite; }
+        @keyframes jitter { 0%{left:2px} 50%{left:-2px} 100%{top:2px} }
+        body.giant-cookie #cookie { transform: scale(1.3); }
+        body.mini-cookie #cookie { transform: scale(0.6); }
+
+        /* COOKIE DESIGN */
+        #cookie { width: 65vw; height: 65vw; max-width: 320px; border-radius: 50%; background: #d2691e; cursor: pointer; transition: transform 0.05s; border: 6px solid #8b4513; position: relative; margin-top: 6vh; box-shadow: 0 10px 40px #000; z-index: 5; }
+        .chip { position: absolute; background: #3d1f05; border-radius: 40%; width: 12%; height: 12%; }
+
+        /* LISTS & UI */
+        .list-cont { width: 92%; }
+        .set-row { display: flex; justify-content: space-between; align-items: center; padding: 12px; background: #1a1a1a; margin-bottom: 6px; border-radius: 10px; border: 1px solid #333; font-size: 13px; }
+        .buy-btn { padding: 10px 15px; border: none; border-radius: 6px; font-weight: bold; min-width: 80px; outline: none; }
+        .can-afford { background: var(--accent) !important; color: black; box-shadow: var(--glow); }
+        .cant-afford { background: #333 !important; color: #666; }
+        h3 { color: var(--accent); font-size: 11px; text-transform: uppercase; margin: 25px 0 8px 5px; letter-spacing: 1px; border-bottom: 1px solid #333; padding-bottom: 4px; }
+
+        /* INDESTRUCTIBLE NAV BAR */
+        .nav { width: 100%; height: 11vh; background: #000; display: flex; justify-content: space-around; align-items: center; border-top: 2px solid #333; z-index: 1000; position: fixed; bottom: 0; left: 0; padding-bottom: env(safe-area-inset-bottom); }
+        .nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; opacity: 0.4; color: white; transition: 0.3s; cursor: pointer; }
+        .nav-item.active { opacity: 1; color: var(--accent); }
+        .nav-icon { font-size: 20px; margin-bottom: 2px; font-weight: 900; }
+        .nav-lbl { font-size: 10px; font-weight: 800; text-transform: uppercase; }
+        .data-val { color: var(--accent); font-weight: bold; font-family: monospace; font-size: 15px; }
+    </style>
+</head>
+<body onclick="initAudio()">
+
+<div id="game-view">
+    <div id="sc-main" class="screen active-screen" style="background:transparent;">
+        <h1 id="ui-cookies" style="font-size:55px; margin:0; line-height:1;">0</h1>
+        <p id="ui-rate" style="color:var(--accent); font-weight:bold; margin: 5px 0 0 0; font-size:16px;">Total Rate: 0/s</p>
+        <p id="ui-subrate" style="font-size:12px; color:#aaa; margin:0;">(Auto: 0/s | Taps: 0/s)</p>
+        
+        <div id="cookie" onclick="handleTap()">
+            <div class="chip" style="top:20%; left:25%"></div><div class="chip" style="top:50%; left:10%"></div>
+            <div class="chip" style="top:75%; left:40%"></div><div class="chip" style="top:30%; left:60%"></div>
+            <div class="chip" style="top:60%; left:75%"></div>
+        </div>
+    </div>
+
+    <div id="sc-store" class="screen">
+        <h2 style="margin:0 0 15px 0;">BAKERY SHOP</h2>
+        <div class="list-cont" id="store-list"></div>
+    </div>
+
+    <div id="sc-spec" class="screen">
+        <h2 style="margin:0 0 15px 0;">TECH UPGRADES</h2>
+        <div class="list-cont" id="spec-list"></div>
+    </div>
+
+    <div id="sc-stat" class="screen">
+        <h2 style="margin:0 0 15px 0;">LIVE DATA DASHBOARD</h2>
+        <div class="list-cont" id="stat-list">
+            <div class="set-row"><span>Total Lifetime Cookies</span><span id="st-lifetime" class="data-val">0</span></div>
+            <div class="set-row"><span>Total Manual Taps</span><span id="st-taps" class="data-val">0</span></div>
+            <div class="set-row"><span>Shop Production (CPS)</span><span id="st-auto" class="data-val">0</span></div>
+            <div class="set-row"><span>Manual Click Rate (CPS)</span><span id="st-mcps" class="data-val">0</span></div>
+        </div>
+    </div>
+
+    <div id="sc-misc" class="screen">
+        <h2 style="margin:0 0 15px 0;">GAME OVERRIDES</h2>
+        <div class="list-cont">
+            <button style="width:100%; padding:15px; background:var(--accent); color:black; border:none; border-radius:10px; font-weight:900;" onclick="toggleFS()">ENTER FULLSCREEN</button>
+            
+            <h3>Economy Rules</h3>
+            <div class="set-row"><span>Hyper Taps (x5)</span><input type="checkbox" id="set-hyper"></div>
+            <div class="set-row"><span>Mega Taps (x100)</span><input type="checkbox" id="set-mega"></div>
+            <div class="set-row"><span>Auto-Clicker Bot</span><input type="checkbox" id="set-bot"></div>
+
+            <h3>Physics Engine</h3>
+            <div class="set-row"><span>Continuous Spin</span><input type="checkbox" id="set-spin" onchange="sync()"></div>
+            <div class="set-row"><span>Zero Gravity (Float)</span><input type="checkbox" id="set-float" onchange="sync()"></div>
+            <div class="set-row"><span>3D Tilt Perspective</span><input type="checkbox" id="set-tilt" onchange="sync()"></div>
+
+            <h3>System</h3>
+            <button style="width:100%; margin-top:20px; padding:15px; background:#600; color:white; border:none; border-radius:8px; font-weight:bold;" onclick="wipeData()">WIPE ALL DATA</button>
+        </div>
+    </div>
+</div>
+
+<nav class="nav">
+    <div class="nav-item active" id="n-main" onclick="nav('sc-main', 'n-main')"><div class="nav-icon">C</div><div class="nav-lbl">Game</div></div>
+    <div class="nav-item" id="n-store" onclick="nav('sc-store', 'n-store')"><div class="nav-icon">S</div><div class="nav-lbl">Shop</div></div>
+    <div class="nav-item" id="n-spec" onclick="nav('sc-spec', 'n-spec')"><div class="nav-icon">★</div><div class="nav-lbl">Upgr</div></div>
+    <div class="nav-item" id="n-stat" onclick="nav('sc-stat', 'n-stat')"><div class="nav-icon">#</div><div class="nav-lbl">Data</div></div>
+    <div class="nav-item" id="n-misc" onclick="nav('sc-misc', 'n-misc')"><div class="nav-icon">⚙</div><div class="nav-lbl">Settings</div></div>
+</nav>
+
+<script>
+    let cookies = 0, allTime = 0, taps = 0, lastTick = Date.now(), buffer = [], audioCtx;
+    
+    // SHOP DATA
+    let shop = [
+        { id: 'pin', name: "Rolling Pin", desc: "Base +1 CPS.", base: 1, cost: 15, owned: 0, mult: 1 },
+        { id: 'oven', name: "Brick Oven", desc: "Base +10 CPS.", base: 10, cost: 150, owned: 0, mult: 1 },
+        { id: 'farm', name: "Cookie Farm", desc: "Base +50 CPS.", base: 50, cost: 1000, owned: 0, mult: 1 },
+        { id: 'mine', name: "Chocolate Mine", desc: "Base +250 CPS.", base: 250, cost: 12000, owned: 0, mult: 1 }
+    ];
+
+    // UPGRADES
+    let upgr = [
+        { name: "Steel Roller", target: 'pin', cost: 100, req: 1, power: 2, bought: false, desc: "Pins 2x better." },
+        { name: "Turbo Fan", target: 'oven', cost: 1000, req: 1, power: 2, bought: false, desc: "Ovens 2x better." },
+        { name: "GMO Seeds", target: 'farm', cost: 10000, req: 1, power: 2, bought: false, desc: "Farms 2x better." }
+    ];
+
+    // SAVE DATA TO LOCAL STORAGE
+    function saveData() {
+        const gameData = { cookies, allTime, taps, shop, upgr };
+        localStorage.setItem('cookieSandboxSave', JSON.stringify(gameData));
+    }
+
+    // LOAD DATA FROM LOCAL STORAGE
+    function loadData() {
+        const saved = localStorage.getItem('cookieSandboxSave');
+        if (saved) {
+            const parsed = JSON.parse(saved);
+            cookies = parsed.cookies || 0;
+            allTime = parsed.allTime || 0;
+            taps = parsed.taps || 0;
+            if(parsed.shop) shop = parsed.shop;
+            if(parsed.upgr) upgr = parsed.upgr;
+        }
+    }
+
+    function wipeData() {
+        if(confirm("Wipe all cookie data?")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function toggleFS() { 
+        if(!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(()=>{});
+        } else {
+            document.exitFullscreen();
+        }
+    }
+
+    function sync() {
+        const b = document.body;
+        b.className = ''; 
+        if(document.getElementById('set-tilt').checked) b.classList.add('tilt');
+        if(document.getElementById('set-spin').checked) b.classList.add('spin');
+        if(document.getElementById('set-float').checked) b.classList.add('float');
+    }
+
+    function handleTap() {
+        let val = 1;
+        if(document.getElementById('set-hyper').checked) val *= 5;
+        if(document.getElementById('set-mega').checked) val *= 100;
+
+        cookies += val; allTime += val; taps++; buffer.push(Date.now());
+        
+        let c = document.getElementById('cookie');
+        c.style.transform = 'scale(0.95)';
+        setTimeout(() => c.style.transform = '', 50);
+        updateDashboard(); 
+        saveData();
+    }
+
+    function nav(id, btn) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.remove('active-screen'));
+        document.getElementById(id).classList.add('active-screen');
+        document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+        document.getElementById(btn).classList.add('active');
+        if(id === 'sc-store') renderStore();
+        if(id === 'sc-spec') renderUpgrades();
+    }
+
+    function renderStore() {
+        let h = ''; shop.forEach((it, i) => {
+            h += `<div class="set-row">
+                    <div style="flex:1;">
+                        <b style="color:var(--accent);">${it.name} (${it.owned})</b><br>
+                        <span style="font-size:11px; color:#aaa;">+${it.base * it.mult} CPS</span>
+                    </div>
+                    <button onclick="buyShop(${i})" class="buy-btn ${cookies>=it.cost?'can-afford':'cant-afford'}">${it.cost}</button>
+                  </div>`;
+        });
+        document.getElementById('store-list').innerHTML = h;
+    }
+
+    function buyShop(i) {
+        if(cookies >= shop[i].cost) {
+            cookies -= shop[i].cost; shop[i].owned++;
+            shop[i].cost = Math.ceil(shop[i].cost * 1.15);
+            renderStore(); saveData();
+        }
+    }
+
+    function renderUpgrades() {
+        let h = ''; upgr.forEach((u, i) => {
+            let target = shop.find(s => s.id === u.target);
+            if(!u.bought && target && target.owned >= u.req) {
+                h += `<div class="set-row">
+                        <div style="flex:1;"><b>${u.name}</b><br><span style="font-size:11px; color:#aaa;">${u.desc}</span></div>
+                        <button onclick="buyUpgr(${i})" class="buy-btn ${cookies>=u.cost?'can-afford':'cant-afford'}">${u.cost}</button>
+                      </div>`;
+            }
+        });
+        document.getElementById('spec-list').innerHTML = h || "<p style='text-align:center; color:#555;'>Unlock more in shop!</p>";
+    }
+
+    function buyUpgr(i) {
+        if(cookies >= upgr[i].cost) {
+            cookies -= upgr[i].cost; upgr[i].bought = true;
+            let target = shop.find(s => s.id === upgr[i].target);
+            if(target) target.mult *= upgr[i].power;
+            renderUpgrades(); saveData();
+        }
+    }
+
+    function updateDashboard() {
+        let auto = 0; shop.forEach(it => auto += (it.owned * (it.base * it.mult)));
+        if(document.getElementById('set-bot').checked) auto += 10;
+        document.getElementById('ui-cookies').innerText = Math.floor(cookies);
+        document.getElementById('ui-rate').innerText = `Total Rate: ${Math.floor(auto + buffer.length)}/s`;
+        document.getElementById('st-lifetime').innerText = Math.floor(allTime);
+        document.getElementById('st-taps').innerText = taps;
+        document.getElementById('st-auto').innerText = Math.floor(auto);
+        document.getElementById('st-mcps').innerText = buffer.length;
+    }
+
+    function gameLoop() {
+        const now = Date.now(), d = (now - lastTick) / 1000; lastTick = now;
+        let auto = 0; shop.forEach(it => auto += (it.owned * (it.base * it.mult)));
+        if(document.getElementById('set-bot').checked) auto += 10;
+        cookies += (auto * d); allTime += (auto * d);
+        buffer = buffer.filter(t => now - t < 1000);
+        updateDashboard(); 
+        requestAnimationFrame(gameLoop);
+    }
+    
+    // START UP
+    loadData();
+    requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
